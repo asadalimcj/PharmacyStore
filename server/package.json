@@ -12,17 +12,20 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
+    "@sqlitecloud/drivers": "^1.0.837",
     "bcryptjs": "^3.0.3",
+    "better-sqlite3": "^12.9.0",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^8.23.1",
     "morgan": "^1.10.1",
-    "node-thermal-printer": "^4.6.0"
+    "node-thermal-printer": "^4.6.0",
+    "sql.js": "^1.14.1"
   },
   "devDependencies": {
+    "@mapbox/node-pre-gyp": "^2.0.3",
     "nodemon": "^3.1.14"
   }
 }

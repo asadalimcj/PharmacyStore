@@ -1,139 +1,136 @@
 const express = require('express');
-const router = express.Router();
-const Sale = require('../models/Sale');
-const Product = require('../models/Product');
-const InventoryTransaction = require('../models/InventoryTransaction');
-const { protect, authorize } = require('../middleware/auth');
+const router  = express.Router();
+const db      = require('../database/db');
+const { protect } = require('../middleware/auth');
 
-// ── helper: date range ──
-const dateRange = (from, to) => {
-  const q = {};
-  if (from) q.$gte = new Date(from);
-  if (to) { const e = new Date(to); e.setHours(23,59,59); q.$lte = e; }
-  return Object.keys(q).length ? q : null;
+const defaultFrom = () => {
+  const d = new Date();
+  d.setDate(d.getDate() - 30);
+  return d.toISOString().split('T')[0];
 };
 
-// @GET /api/reports/summary?from=&to=
-router.get('/summary', protect, async (req, res) => {
+router.get('/summary', protect, (req, res) => {
   try {
-    const { from, to } = req.query;
-    const createdAt = dateRange(from, to) || {
-      $gte: new Date(new Date().setDate(new Date().getDate() - 30))
-    };
+    const from = req.query.from || defaultFrom();
+    const to   = req.query.to   || new Date().toISOString().split('T')[0];
 
-    const [salesData, topProducts, totalProducts,
-           lowStock] = await Promise.all([
-      Sale.aggregate([
-        { $match: { createdAt, status: 'completed' } },
-        { $group: {
-          _id: null,
-          totalRevenue:      { $sum: '$total' },
-          totalCost:         { $sum: { $reduce: { input: '$items', initialValue: 0,
-            in: { $add: ['$$value', { $multiply: ['$$this.costPrice', '$$this.quantity'] }] }
-          }}},
-          totalDiscount:     { $sum: '$discountAmount' },
-          totalTransactions: { $sum: 1 },
-          totalItems:        { $sum: { $size: '$items' } },
-        }}
-      ]),
-      Sale.aggregate([
-        { $match: { createdAt, status: 'completed' } },
-        { $unwind: '$items' },
-        { $group: { _id: '$items.product', name: { $first: '$items.name' },
-            qty: { $sum: '$items.quantity' }, revenue: { $sum: '$items.total' } }},
-        { $sort: { revenue: -1 } },
-        { $limit: 5 }
-      ]),
-      Product.countDocuments({ isActive: true }),
-      Product.countDocuments({ isActive: true,
-        $expr: { $lte: ['$stock', '$reorderLevel'] } }),
-    ]);
+    const sales = db.prepare(`
+      SELECT
+        SUM(total)           as totalRevenue,
+        SUM(discount_amount) as totalDiscount,
+        COUNT(*)             as totalTransactions
+      FROM sales WHERE status='completed'
+      AND date(created_at) >= ? AND date(created_at) <= ?
+    `).get(from, to);
 
-    const s = salesData[0] || {};
+    const costData = db.prepare(`
+      SELECT SUM(si.cost_price * si.quantity) as totalCost
+      FROM sale_items si
+      JOIN sales s ON si.sale_id = s.id
+      WHERE s.status='completed'
+      AND date(s.created_at) >= ? AND date(s.created_at) <= ?
+    `).get(from, to);
+
+    const itemsSold = db.prepare(`
+      SELECT SUM(si.quantity) as totalItems
+      FROM sale_items si JOIN sales s ON si.sale_id = s.id
+      WHERE s.status='completed'
+      AND date(s.created_at) >= ? AND date(s.created_at) <= ?
+    `).get(from, to);
+
+    const topProducts = db.prepare(`
+      SELECT si.name, si.product_id,
+        SUM(si.quantity)                    as qty,
+        SUM(si.total)                       as revenue,
+        SUM(si.cost_price * si.quantity)    as cost
+      FROM sale_items si JOIN sales s ON si.sale_id = s.id
+      WHERE s.status='completed'
+      AND date(s.created_at) >= ? AND date(s.created_at) <= ?
+      GROUP BY si.product_id
+      ORDER BY revenue DESC LIMIT 5
+    `).all(from, to);
+
+    const totalRevenue = sales.totalRevenue || 0;
+    const totalCost    = costData.totalCost || 0;
+
     res.json({
-      totalRevenue:      s.totalRevenue      || 0,
-      totalCost:         s.totalCost         || 0,
-      grossProfit:       (s.totalRevenue||0) - (s.totalCost||0),
-      totalDiscount:     s.totalDiscount     || 0,
-      totalTransactions: s.totalTransactions || 0,
-      totalItems:        s.totalItems        || 0,
-      totalProducts,
-      lowStock,
-      topProducts,
+      totalRevenue,
+      totalCost,
+      grossProfit:       totalRevenue - totalCost,
+      totalDiscount:     sales.totalDiscount     || 0,
+      totalTransactions: sales.totalTransactions || 0,
+      totalItems:        itemsSold.totalItems    || 0,
+      totalProducts:     db.prepare("SELECT COUNT(*) c FROM products WHERE is_active=1").get().c,
+      lowStock:          db.prepare("SELECT COUNT(*) c FROM products WHERE is_active=1 AND stock <= reorder_level").get().c,
+      pendingClaims:     0,
+      topProducts: topProducts.map(p => ({
+        name:    p.name,
+        qty:     p.qty,
+        revenue: Math.round(p.revenue * 100) / 100,
+        cost:    Math.round(p.cost    * 100) / 100,
+        profit:  Math.round((p.revenue - p.cost) * 100) / 100,
+      }))
     });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-// @GET /api/reports/sales-trend?from=&to=&group=day|week|month
-router.get('/sales-trend', protect, async (req, res) => {
+router.get('/sales-trend', protect, (req, res) => {
   try {
-    const { from, to, group = 'day' } = req.query;
-    const createdAt = dateRange(from, to) || {
-      $gte: new Date(new Date().setDate(new Date().getDate() - 30))
-    };
+    const from  = req.query.from  || defaultFrom();
+    const to    = req.query.to    || new Date().toISOString().split('T')[0];
+    const group = req.query.group || 'day';
 
-    const groupId = {
-      day:   { y: { $year:'$createdAt' }, m: { $month:'$createdAt' }, d: { $dayOfMonth:'$createdAt' } },
-      week:  { y: { $year:'$createdAt' }, w: { $week:'$createdAt' } },
-      month: { y: { $year:'$createdAt' }, m: { $month:'$createdAt' } },
-    }[group];
+    const groupExpr = {
+      day:   "strftime('%d/%m', created_at)",
+      week:  "strftime('W%W', created_at)",
+      month: "strftime('%m/%Y', created_at)",
+    }[group] || "strftime('%d/%m', created_at)";
 
-    const data = await Sale.aggregate([
-      { $match: { createdAt, status: 'completed' } },
-      { $group: {
-        _id: groupId,
-        revenue:      { $sum: '$total' },
-        transactions: { $sum: 1 },
-        discount:     { $sum: '$discountAmount' },
-      }},
-      { $sort: { '_id.y': 1, '_id.m': 1, '_id.d': 1, '_id.w': 1 } }
-    ]);
+    const data = db.prepare(`
+      SELECT
+        ${groupExpr}        as label,
+        SUM(total)          as revenue,
+        COUNT(*)            as transactions,
+        SUM(discount_amount) as discount
+      FROM sales
+      WHERE status='completed'
+      AND date(created_at) >= ? AND date(created_at) <= ?
+      GROUP BY ${groupExpr}
+      ORDER BY created_at ASC
+    `).all(from, to);
 
-    const formatted = data.map(d => ({
-      label: group === 'day'
-        ? `${d._id.d}/${d._id.m}`
-        : group === 'week'
-        ? `W${d._id.w}`
-        : `${d._id.m}/${d._id.y}`,
-      revenue:      Math.round(d.revenue * 100) / 100,
+    res.json(data.map(d => ({
+      label:        d.label,
+      revenue:      Math.round((d.revenue   || 0) * 100) / 100,
       transactions: d.transactions,
-      discount:     Math.round(d.discount * 100) / 100,
-    }));
-
-    res.json(formatted);
+      discount:     Math.round((d.discount  || 0) * 100) / 100,
+    })));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-// @GET /api/reports/category-sales?from=&to=
-router.get('/category-sales', protect, async (req, res) => {
+router.get('/category-sales', protect, (req, res) => {
   try {
-    const { from, to } = req.query;
-    const createdAt = dateRange(from, to) || {
-      $gte: new Date(new Date().setDate(new Date().getDate() - 30))
-    };
+    const from = req.query.from || defaultFrom();
+    const to   = req.query.to   || new Date().toISOString().split('T')[0];
 
-    const data = await Sale.aggregate([
-      { $match: { createdAt, status: 'completed' } },
-      { $unwind: '$items' },
-      { $lookup: {
-        from: 'products', localField: 'items.product',
-        foreignField: '_id', as: 'product'
-      }},
-      { $unwind: '$product' },
-      { $group: {
-        _id: '$product.category',
-        revenue: { $sum: '$items.total' },
-        qty:     { $sum: '$items.quantity' },
-      }},
-      { $sort: { revenue: -1 } }
-    ]);
+    const data = db.prepare(`
+      SELECT p.category,
+        SUM(si.total)    as revenue,
+        SUM(si.quantity) as qty
+      FROM sale_items si
+      JOIN sales   s ON si.sale_id    = s.id
+      JOIN products p ON si.product_id = p.id
+      WHERE s.status='completed'
+      AND date(s.created_at) >= ? AND date(s.created_at) <= ?
+      GROUP BY p.category ORDER BY revenue DESC
+    `).all(from, to);
 
     res.json(data.map(d => ({
-      category: d._id || 'other',
+      category: d.category || 'other',
       revenue:  Math.round(d.revenue * 100) / 100,
       qty:      d.qty,
     })));
@@ -142,26 +139,21 @@ router.get('/category-sales', protect, async (req, res) => {
   }
 });
 
-// @GET /api/reports/payment-methods?from=&to=
-router.get('/payment-methods', protect, async (req, res) => {
+router.get('/payment-methods', protect, (req, res) => {
   try {
-    const { from, to } = req.query;
-    const createdAt = dateRange(from, to) || {
-      $gte: new Date(new Date().setDate(new Date().getDate() - 30))
-    };
+    const from = req.query.from || defaultFrom();
+    const to   = req.query.to   || new Date().toISOString().split('T')[0];
 
-    const data = await Sale.aggregate([
-      { $match: { createdAt, status: 'completed' } },
-      { $group: {
-        _id:   '$paymentMethod',
-        total: { $sum: '$total' },
-        count: { $sum: 1 },
-      }},
-      { $sort: { total: -1 } }
-    ]);
+    const data = db.prepare(`
+      SELECT payment_method as method,
+        SUM(total) as total, COUNT(*) as count
+      FROM sales WHERE status='completed'
+      AND date(created_at) >= ? AND date(created_at) <= ?
+      GROUP BY payment_method ORDER BY total DESC
+    `).all(from, to);
 
     res.json(data.map(d => ({
-      method: d._id,
+      method: d.method,
       total:  Math.round(d.total * 100) / 100,
       count:  d.count,
     })));
@@ -170,64 +162,56 @@ router.get('/payment-methods', protect, async (req, res) => {
   }
 });
 
-// @GET /api/reports/top-products?from=&to=&limit=10
-router.get('/top-products', protect, async (req, res) => {
+router.get('/top-products', protect, (req, res) => {
   try {
-    const { from, to, limit = 10 } = req.query;
-    const createdAt = dateRange(from, to) || {
-      $gte: new Date(new Date().setDate(new Date().getDate() - 30))
-    };
+    const from  = req.query.from  || defaultFrom();
+    const to    = req.query.to    || new Date().toISOString().split('T')[0];
+    const limit = parseInt(req.query.limit) || 10;
 
-    const data = await Sale.aggregate([
-      { $match: { createdAt, status: 'completed' } },
-      { $unwind: '$items' },
-      { $group: {
-        _id:     '$items.product',
-        name:    { $first: '$items.name' },
-        qty:     { $sum: '$items.quantity' },
-        revenue: { $sum: '$items.total' },
-        cost:    { $sum: { $multiply: ['$items.costPrice','$items.quantity'] } },
-      }},
-      { $addFields: { profit: { $subtract: ['$revenue','$cost'] } } },
-      { $sort: { revenue: -1 } },
-      { $limit: Number(limit) }
-    ]);
+    const data = db.prepare(`
+      SELECT si.name,
+        SUM(si.quantity)                 as qty,
+        SUM(si.total)                    as revenue,
+        SUM(si.cost_price * si.quantity) as cost
+      FROM sale_items si JOIN sales s ON si.sale_id = s.id
+      WHERE s.status='completed'
+      AND date(s.created_at) >= ? AND date(s.created_at) <= ?
+      GROUP BY si.product_id
+      ORDER BY revenue DESC LIMIT ?
+    `).all(from, to, limit);
 
     res.json(data.map(d => ({
       name:    d.name,
       qty:     d.qty,
       revenue: Math.round(d.revenue * 100) / 100,
       cost:    Math.round(d.cost    * 100) / 100,
-      profit:  Math.round(d.profit  * 100) / 100,
+      profit:  Math.round((d.revenue - d.cost) * 100) / 100,
     })));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-// @GET /api/reports/inventory-valuation
-router.get('/inventory-valuation', protect, async (req, res) => {
+router.get('/inventory-valuation', protect, (req, res) => {
   try {
-    const data = await Product.aggregate([
-      { $match: { isActive: true } },
-      { $group: {
-        _id:          '$category',
-        totalItems:   { $sum: 1 },
-        totalStock:   { $sum: '$stock' },
-        costValue:    { $sum: { $multiply: ['$stock','$costPrice'] } },
-        retailValue:  { $sum: { $multiply: ['$stock','$salePrice'] } },
-      }},
-      { $sort: { retailValue: -1 } }
-    ]);
+    const categories = db.prepare(`
+      SELECT category     as _id,
+        COUNT(*)          as totalItems,
+        SUM(stock)        as totalStock,
+        SUM(stock * cost_price)  as costValue,
+        SUM(stock * sale_price)  as retailValue
+      FROM products WHERE is_active=1
+      GROUP BY category ORDER BY retailValue DESC
+    `).all();
 
-    const totals = data.reduce((acc, d) => ({
-      totalItems:  acc.totalItems  + d.totalItems,
-      totalStock:  acc.totalStock  + d.totalStock,
-      costValue:   acc.costValue   + d.costValue,
-      retailValue: acc.retailValue + d.retailValue,
+    const totals = categories.reduce((acc, c) => ({
+      totalItems:  acc.totalItems  + c.totalItems,
+      totalStock:  acc.totalStock  + c.totalStock,
+      costValue:   acc.costValue   + c.costValue,
+      retailValue: acc.retailValue + c.retailValue,
     }), { totalItems: 0, totalStock: 0, costValue: 0, retailValue: 0 });
 
-    res.json({ categories: data, totals });
+    res.json({ categories, totals });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

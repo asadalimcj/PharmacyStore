@@ -1,115 +1,202 @@
 const express = require('express');
-const router = express.Router();
-const Product = require('../models/Product');
-const InventoryTransaction = require('../models/InventoryTransaction');
+const router  = express.Router();
+const db      = require('../database/db');
 const { protect, authorize } = require('../middleware/auth');
 
-// @GET /api/products — get all products
-router.get('/', protect, async (req, res) => {
+const toProduct = (p) => p ? ({
+  _id:                  p.id,
+  name:                 p.name,
+  genericName:          p.generic_name,
+  barcode:              p.barcode,
+  category:             p.category,
+  manufacturer:         p.manufacturer,
+  description:          p.description,
+  costPrice:            p.cost_price,
+  salePrice:            p.sale_price,
+  stock:                p.stock,
+  reorderLevel:         p.reorder_level,
+  unit:                 p.unit,
+  expiryDate:           p.expiry_date,
+  batchNumber:          p.batch_number,
+  requiresPrescription: p.requires_prescription === 1,
+  isActive:             p.is_active === 1,
+  createdAt:            p.created_at,
+  isLowStock:           p.stock <= p.reorder_level,
+  expiryStatus: (() => {
+    if (!p.expiry_date) return 'none';
+    const days = Math.ceil((new Date(p.expiry_date) - new Date()) / 86400000);
+    if (days < 0)   return 'expired';
+    if (days <= 30) return 'critical';
+    if (days <= 90) return 'warning';
+    return 'ok';
+  })()
+}) : null;
+
+// @GET /api/products
+router.get('/', protect, (req, res) => {
   try {
     const { search, category, lowStock, expiring } = req.query;
-    let query = { isActive: true };
+    let query  = 'SELECT * FROM products WHERE is_active = 1';
+    const params = [];
 
     if (search) {
-      query.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { genericName: { $regex: search, $options: 'i' } }
-      ];
+      query += ` AND (name LIKE ? OR generic_name LIKE ? OR barcode LIKE ?)`;
+      params.push(`%${search}%`, `%${search}%`, `%${search}%`);
     }
-    if (category) query.category = category;
-    if (lowStock === 'true') query.$expr = { $lte: ['$stock', '$reorderLevel'] };
+    if (category) { query += ' AND category = ?'; params.push(category); }
+    if (lowStock === 'true') query += ' AND stock <= reorder_level';
     if (expiring === 'true') {
-      const ninetyDays = new Date();
-      ninetyDays.setDate(ninetyDays.getDate() + 90);
-      query.expiryDate = { $lte: ninetyDays, $gte: new Date() };
+      const d90 = new Date();
+      d90.setDate(d90.getDate() + 90);
+      query += ` AND expiry_date IS NOT NULL AND expiry_date <= ? AND expiry_date >= date('now')`;
+      params.push(d90.toISOString().split('T')[0]);
     }
+    query += ' ORDER BY name ASC';
 
-    const products = await Product.find(query).sort({ name: 1 });
-    res.json(products);
+    const products = db.prepare(query).all(...params);
+    res.json(products.map(toProduct));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// @GET /api/products/barcode/:barcode
+router.get('/barcode/:barcode', protect, (req, res) => {
+  try {
+    const product = db.prepare(
+      'SELECT * FROM products WHERE barcode = ? AND is_active = 1'
+    ).get(req.params.barcode);
+    if (!product) return res.status(404).json({ message: 'Product not found' });
+    res.json(toProduct(product));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
 // @GET /api/products/:id
-router.get('/:id', protect, async (req, res) => {
+router.get('/:id', protect, (req, res) => {
   try {
-    const product = await Product.findById(req.params.id);
+    const product = db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id);
     if (!product) return res.status(404).json({ message: 'Product not found' });
-    res.json(product);
+    res.json(toProduct(product));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-// @POST /api/products — admin/pharmacist only
-router.post('/', protect, authorize('admin', 'pharmacist'), async (req, res) => {
+// @POST /api/products
+router.post('/', protect, authorize('admin', 'pharmacist'), (req, res) => {
   try {
-    const product = await Product.create(req.body);
-    res.status(201).json(product);
+    const {
+      name, genericName, barcode, category, manufacturer,
+      description, costPrice, salePrice, stock, reorderLevel,
+      unit, expiryDate, batchNumber, requiresPrescription
+    } = req.body;
+
+    const result = db.prepare(`
+      INSERT INTO products
+        (name, generic_name, barcode, category, manufacturer, description,
+         cost_price, sale_price, stock, reorder_level, unit,
+         expiry_date, batch_number, requires_prescription)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    `).run(
+      name, genericName || null, barcode || null,
+      category || 'other', manufacturer || null, description || null,
+      costPrice || 0, salePrice || 0, stock || 0,
+      reorderLevel || 10, unit || 'pcs',
+      expiryDate || null, batchNumber || null,
+      requiresPrescription ? 1 : 0
+    );
+
+    const product = db.prepare('SELECT * FROM products WHERE id = ?')
+      .get(result.lastInsertRowid);
+    res.status(201).json(toProduct(product));
   } catch (err) {
+    if (err.message.includes('UNIQUE')) return res.status(400).json({ message: 'Barcode already exists' });
     res.status(500).json({ message: err.message });
   }
 });
 
 // @PUT /api/products/:id
-router.put('/:id', protect, authorize('admin', 'pharmacist'), async (req, res) => {
+router.put('/:id', protect, authorize('admin', 'pharmacist'), (req, res) => {
   try {
-    const product = await Product.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
-    if (!product) return res.status(404).json({ message: 'Product not found' });
-    res.json(product);
+    const {
+      name, genericName, barcode, category, manufacturer,
+      description, costPrice, salePrice, stock, reorderLevel,
+      unit, expiryDate, batchNumber, requiresPrescription
+    } = req.body;
+
+    db.prepare(`
+      UPDATE products SET
+        name=?, generic_name=?, barcode=?, category=?, manufacturer=?,
+        description=?, cost_price=?, sale_price=?, stock=?, reorder_level=?,
+        unit=?, expiry_date=?, batch_number=?, requires_prescription=?,
+        updated_at=datetime('now')
+      WHERE id=?
+    `).run(
+      name, genericName || null, barcode || null,
+      category || 'other', manufacturer || null, description || null,
+      costPrice || 0, salePrice || 0, stock || 0,
+      reorderLevel || 10, unit || 'pcs',
+      expiryDate || null, batchNumber || null,
+      requiresPrescription ? 1 : 0,
+      req.params.id
+    );
+
+    const product = db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id);
+    res.json(toProduct(product));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-// @DELETE /api/products/:id — soft delete
-router.delete('/:id', protect, authorize('admin'), async (req, res) => {
+// @DELETE /api/products/:id
+router.delete('/:id', protect, authorize('admin'), (req, res) => {
   try {
-    await Product.findByIdAndUpdate(req.params.id, { isActive: false });
+    db.prepare("UPDATE products SET is_active = 0, updated_at = datetime('now') WHERE id = ?")
+      .run(req.params.id);
     res.json({ message: 'Product deactivated' });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-// @POST /api/products/:id/stock — add stock (purchase)
-router.post('/:id/stock', protect, authorize('admin', 'pharmacist'), async (req, res) => {
+// @POST /api/products/:id/stock
+router.post('/:id/stock', protect, authorize('admin', 'pharmacist'), (req, res) => {
   try {
     const { quantity, supplier, reference, note } = req.body;
-    const product = await Product.findById(req.params.id);
+    const product = db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id);
     if (!product) return res.status(404).json({ message: 'Product not found' });
 
-    const previousStock = product.stock;
-    product.stock += Number(quantity);
-    await product.save();
+    const prevStock = product.stock;
+    const newStock  = prevStock + Number(quantity);
 
-    await InventoryTransaction.create({
-      product: product._id,
-      type: 'purchase',
-      quantity,
-      previousStock,
-      newStock: product.stock,
-      supplier,
-      reference,
-      note,
-      createdBy: req.user._id
-    });
+    db.prepare("UPDATE products SET stock = ?, updated_at = datetime('now') WHERE id = ?")
+      .run(newStock, req.params.id);
 
-    res.json({ message: 'Stock updated', stock: product.stock });
+    db.prepare(`
+      INSERT INTO inventory_transactions
+        (product_id, type, quantity, previous_stock, new_stock, supplier, reference, note, created_by)
+      VALUES (?, 'purchase', ?, ?, ?, ?, ?, ?, ?)
+    `).run(req.params.id, quantity, prevStock, newStock, supplier || null, reference || null, note || null, req.user.id);
+
+    res.json({ message: 'Stock updated', stock: newStock });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
 // @GET /api/products/:id/transactions
-router.get('/:id/transactions', protect, async (req, res) => {
+router.get('/:id/transactions', protect, (req, res) => {
   try {
-    const transactions = await InventoryTransaction.find({ product: req.params.id })
-      .populate('createdBy', 'name')
-      .sort({ createdAt: -1 })
-      .limit(50);
-    res.json(transactions);
+    const txns = db.prepare(`
+      SELECT it.*, u.name as cashier_name
+      FROM inventory_transactions it
+      LEFT JOIN users u ON it.created_by = u.id
+      WHERE it.product_id = ?
+      ORDER BY it.created_at DESC LIMIT 50
+    `).all(req.params.id);
+    res.json(txns);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
