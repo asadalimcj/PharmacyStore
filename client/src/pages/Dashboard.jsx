@@ -29,11 +29,11 @@ export default function Dashboard() {
 
   // Role-based nav
   const NAV = [
-    { key: 'pos',      label: '🛒 POS',      roles: ['admin','pharmacist','cashier'] },
-    { key: 'products', label: '📦 Products',  roles: ['admin','pharmacist'] },
-    { key: 'alerts',   label: '🔔 Alerts',    roles: ['admin','pharmacist'], badge: alertCount },
-    { key: 'reports',  label: '📊 Reports',   roles: ['admin','pharmacist'] },
-    { key: 'users',    label: '👥 Users',     roles: ['admin'] },
+    { key: 'pos',      label: 'Point of Sale', roles: ['admin','pharmacist','cashier'], icon: <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path></svg> },
+    { key: 'products', label: 'Products',      roles: ['admin','pharmacist'],           icon: <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path></svg> },
+    { key: 'alerts',   label: 'Alerts',        roles: ['admin','pharmacist'],           icon: <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path></svg>, badge: alertCount },
+    { key: 'reports',  label: 'Reports',       roles: ['admin','pharmacist'],           icon: <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg> },
+    { key: 'users',    label: 'Users',         roles: ['admin'],                        icon: <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg> },
   ].filter(n => n.roles.includes(user?.role));
 
   // Default active tab based on role
@@ -51,44 +51,58 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-      {/* Topbar */}
-      <div className="bg-teal-600 text-white px-6 py-3 flex justify-between items-center">
-        <div className="flex items-center gap-6">
-          <h1 className="text-lg font-semibold">💊 PharmaPOS</h1>
-          <nav className="flex gap-1">
-            {NAV.map(n => (
-              <button key={n.key} onClick={() => setActive(n.key)}
-                className={`relative px-3 py-1.5 rounded-lg text-sm transition ${
-                  active === n.key
-                    ? 'bg-white text-teal-600 font-semibold'
-                    : 'hover:bg-teal-700'
-                }`}>
-                {n.label}
-                {n.badge > 0 && (
-                  <span className="absolute -top-1 -right-1 bg-red-500 text-white
-                    text-xs rounded-full w-4 h-4 flex items-center justify-center font-bold">
-                    {n.badge > 9 ? '9+' : n.badge}
-                  </span>
-                )}
-              </button>
-            ))}
-          </nav>
+    <div className="flex h-screen bg-gray-50 overflow-hidden">
+      {/* Professional Left Sidebar */}
+      <div className="w-64 bg-slate-900 text-gray-300 flex flex-col shadow-2xl z-20 shrink-0">
+        {/* Brand Header */}
+        <div className="h-16 flex items-center px-6 bg-slate-950/50 border-b border-slate-800">
+          <span className="text-2xl mr-3">💊</span>
+          <h1 className="text-xl font-bold text-white tracking-wide">PharmaPOS</h1>
         </div>
-        <div className="flex items-center gap-3 text-sm">
-          <div className="text-right">
-            <div className="font-medium">{user?.name}</div>
-            <div className="text-xs opacity-70 capitalize">{user?.role}</div>
+
+        {/* Navigation Links */}
+        <nav className="flex-1 py-6 px-4 space-y-1.5 overflow-y-auto">
+          {NAV.map(n => (
+            <button 
+              key={n.key} 
+              onClick={() => setActive(n.key)}
+              className={`w-full relative flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 ${
+                active === n.key
+                  ? 'bg-teal-600 text-white shadow-md shadow-teal-900/20'
+                  : 'hover:bg-slate-800 hover:text-white'
+              }`}
+            >
+              {n.icon}
+              {n.label}
+              {n.badge > 0 && (
+                <span className="absolute right-3 bg-rose-500 text-white text-[10px] rounded-full w-5 h-5 flex items-center justify-center font-bold shadow-sm">
+                  {n.badge > 9 ? '9+' : n.badge}
+                </span>
+              )}
+            </button>
+          ))}
+        </nav>
+
+        {/* User Profile Footer */}
+        <div className="p-4 bg-slate-950/30 border-t border-slate-800">
+          <div className="flex items-center justify-between bg-slate-800/50 p-3 rounded-xl border border-slate-700/50">
+            <div className="flex flex-col text-left overflow-hidden">
+              <span className="text-sm font-bold text-white truncate">{user?.name}</span>
+              <span className="text-xs text-teal-400 capitalize font-medium">{user?.role}</span>
+            </div>
+            <button 
+              onClick={logout}
+              title="Logout"
+              className="p-2 rounded-lg text-slate-400 hover:bg-rose-500 hover:text-white transition-colors"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
+            </button>
           </div>
-          <button onClick={logout}
-            className="bg-white text-teal-600 px-3 py-1.5 rounded-lg hover:bg-gray-100 transition text-sm font-medium">
-            Logout
-          </button>
         </div>
       </div>
 
-      {/* Page */}
-      <div className="flex-1 overflow-hidden">
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col overflow-hidden bg-gray-50">
         {renderPage()}
       </div>
     </div>
