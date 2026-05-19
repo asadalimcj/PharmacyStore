@@ -11,6 +11,7 @@ export default function Dashboard() {
   const { user, logout }    = useAuthStore();
   const [active, setActive] = useState('pos');
   const [alertCount, setAlertCount] = useState(0);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   // Live alert badge
   useEffect(() => {
@@ -52,8 +53,16 @@ export default function Dashboard() {
 
   return (
     <div className="flex h-screen bg-gray-50 overflow-hidden">
+      {/* Mobile Menu Overlay */}
+      {isMobileMenuOpen && (
+        <div 
+          className="fixed inset-0 bg-slate-900/50 z-20 md:hidden backdrop-blur-sm transition-opacity"
+          onClick={() => setIsMobileMenuOpen(false)}
+        />
+      )}
+
       {/* Professional Left Sidebar */}
-      <div className="w-64 bg-slate-900 text-gray-300 flex flex-col shadow-2xl z-20 shrink-0">
+      <div className={`fixed inset-y-0 left-0 w-64 bg-slate-900 text-gray-300 flex flex-col shadow-2xl z-30 transition-transform duration-300 ease-in-out md:relative md:translate-x-0 shrink-0 ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         {/* Brand Header */}
         <div className="h-16 flex items-center px-6 bg-slate-950/50 border-b border-slate-800">
           <span className="text-2xl mr-3">💊</span>
@@ -65,7 +74,10 @@ export default function Dashboard() {
           {NAV.map(n => (
             <button 
               key={n.key} 
-              onClick={() => setActive(n.key)}
+              onClick={() => {
+                setActive(n.key);
+                setIsMobileMenuOpen(false);
+              }}
               className={`w-full relative flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 ${
                 active === n.key
                   ? 'bg-teal-600 text-white shadow-md shadow-teal-900/20'
@@ -103,6 +115,16 @@ export default function Dashboard() {
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col overflow-hidden bg-gray-50">
+        {/* Mobile Header (Hidden on Desktop) */}
+        <div className="md:hidden bg-white h-14 border-b border-gray-200 flex items-center px-4 justify-between shrink-0 shadow-sm z-10">
+          <div className="flex items-center gap-2 font-bold text-slate-800">
+            <span className="text-xl">💊</span> PharmaPOS
+          </div>
+          <button onClick={() => setIsMobileMenuOpen(true)} className="p-2 text-slate-600 rounded-lg hover:bg-slate-100 transition-colors">
+            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" /></svg>
+          </button>
+        </div>
+
         {renderPage()}
       </div>
     </div>

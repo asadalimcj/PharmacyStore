@@ -335,42 +335,47 @@ export default function POS() {
           ) : (
             <>
               {/* Column headers */}
-              <div className="grid grid-cols-12 gap-2 text-xs text-gray-400 uppercase px-4 py-1">
-                <div className="col-span-4">Product</div>
+              <div className="grid grid-cols-12 gap-2 text-[11px] font-bold text-gray-400 uppercase tracking-wider px-4 py-2">
+                <div className="col-span-4 text-left">Product</div>
                 <div className="col-span-2 text-center">Price</div>
-                <div className="col-span-3 text-center">Quantity</div>
-                <div className="col-span-2 text-center">Disc %</div>
-                <div className="col-span-1 text-right">Total</div>
+                <div className="col-span-1 text-center">Stock</div>
+                <div className="col-span-2 text-center">Quantity</div>
+                <div className="col-span-1 text-center">Disc %</div>
+                <div className="col-span-2 text-right pr-8">Total</div>
               </div>
 
               {cart.map((item, idx) => (
+                console.log(item),
                 <div
                   key={item.product}
-                  className="bg-white rounded-xl px-4 py-3 shadow-sm grid grid-cols-12 gap-2 items-center group"
+                  className="bg-white rounded-xl px-4 py-3 shadow-sm border border-gray-100 grid grid-cols-12 gap-2 items-center group relative hover:border-teal-300 transition-colors"
                 >
                   {/* Product name */}
-                  <div className="col-span-4">
-                    <div className="font-medium text-gray-800 text-sm leading-tight">
+                  <div className="col-span-4 flex flex-col pr-2">
+                    <div className="font-bold text-gray-800 text-sm leading-tight truncate">
                       {item.name}
                       {item.requiresPrescription && (
-                        <span className="ml-1 text-xs bg-purple-100 text-purple-600 px-1 rounded">Rx</span>
+                        <span className="ml-1 text-[10px] bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded-md uppercase font-bold border border-purple-200">Rx</span>
                       )}
                     </div>
-                    <div className="text-xs text-gray-400 mt-0.5">
+                    <div className="text-xs text-gray-400 mt-1 font-medium">
                       {item.barcode || `#${idx + 1}`}
                     </div>
                   </div>
-
                   {/* Unit price */}
                   <div className="col-span-2 text-center">
-                    <span className="text-sm text-gray-600">Rs.{item.salePrice}</span>
+                    <span className="text-sm font-bold text-gray-600">Rs.{item.salePrice}</span>
+                  </div>
+                  {/* Stock */}
+                  <div className="col-span-1 text-center">
+                    <span className="text-sm font-medium text-gray-500">{item.maxStock}</span>
                   </div>
 
                   {/* Quantity controls */}
-                  <div className="col-span-3 flex items-center justify-center gap-1.5">
+                  <div className="col-span-2 flex items-center justify-center gap-1">
                     <button
                       onClick={() => updateQty(item.product, item.quantity - 1)}
-                      className="w-7 h-7 rounded-full bg-gray-100 hover:bg-red-100 hover:text-red-600 flex items-center justify-center text-gray-600 font-bold text-base transition"
+                      className="w-6 h-6 rounded-md bg-gray-100 hover:bg-rose-100 hover:text-rose-600 flex items-center justify-center text-gray-600 font-bold text-sm transition-colors"
                     >−</button>
                     <input
                       type="number"
@@ -378,31 +383,31 @@ export default function POS() {
                       max={item.maxStock}
                       value={item.quantity}
                       onChange={e => updateQty(item.product, parseInt(e.target.value) || 1)}
-                      className="w-12 text-center border rounded-lg py-1 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-teal-500"
+                      className="w-10 text-center border border-gray-200 rounded-md py-1 text-xs font-bold text-gray-800 focus:outline-none focus:ring-2 focus:ring-teal-500 bg-gray-50"
                     />
                     <button
                       onClick={() => updateQty(item.product, item.quantity + 1)}
                       disabled={item.quantity >= item.maxStock}
-                      className="w-7 h-7 rounded-full bg-gray-100 hover:bg-teal-100 hover:text-teal-600 flex items-center justify-center text-gray-600 font-bold text-base transition disabled:opacity-30"
+                      className="w-6 h-6 rounded-md bg-gray-100 hover:bg-teal-100 hover:text-teal-600 flex items-center justify-center text-gray-600 font-bold text-sm transition-colors disabled:opacity-40"
                     >+</button>
                   </div>
 
                   {/* Item discount */}
-                  <div className="col-span-2 flex items-center justify-center gap-1">
+                  <div className="col-span-1 flex items-center justify-center gap-0.5">
                     <input
                       type="number"
                       min="0"
                       max="100"
                       value={item.discount}
                       onChange={e => updateItemDiscount(item.product, e.target.value)}
-                      className="w-14 text-center border rounded-lg py-1 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                      className="w-9 text-center border border-gray-200 rounded-md py-1 text-xs font-bold text-gray-700 focus:outline-none focus:ring-2 focus:ring-teal-500 bg-gray-50"
                     />
-                    <span className="text-xs text-gray-400">%</span>
+                    <span className="text-[10px] font-bold text-gray-400">%</span>
                   </div>
 
                   {/* Row total + remove */}
-                  <div className="col-span-1 flex items-center justify-end gap-1">
-                    <span className="text-sm font-semibold text-gray-800 whitespace-nowrap">
+                  <div className="col-span-2 flex items-center justify-end pr-8">
+                    <span className="text-sm font-bold text-gray-900 whitespace-nowrap">
                       {item.discount > 0 ? (
                         <span className="text-teal-600">Rs.{item.total.toFixed(2)}</span>
                       ) : (
@@ -414,8 +419,7 @@ export default function POS() {
                   {/* Remove button — appears on hover */}
                   <button
                     onClick={() => removeFromCart(item.product)}
-                    className="absolute right-2 opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-600 text-xs transition bg-white rounded-full w-5 h-5 flex items-center justify-center shadow"
-                    style={{ position: 'relative' }}
+                    className="absolute right-3 opacity-0 group-hover:opacity-100 text-rose-400 hover:text-white hover:bg-rose-500 bg-rose-50 text-xs transition-all rounded-lg w-7 h-7 flex items-center justify-center shadow-sm"
                   >✕</button>
                 </div>
               ))}
@@ -490,7 +494,7 @@ export default function POS() {
               Payment Method
             </label>
             <div className="grid grid-cols-2 gap-2">
-              {['cash','card','insurance','mixed'].map(m => (
+              {['cash'].map(m => (
                 <button
                   key={m}
                   onClick={() => setPaymentMethod(m)}
@@ -501,9 +505,6 @@ export default function POS() {
                   }`}
                 >
                   {m === 'cash' && '💵 '}
-                  {m === 'card' && '💳 '}
-                  {m === 'insurance' && '🏥 '}
-                  {m === 'mixed' && '🔀 '}
                   {m}
                 </button>
               ))}
@@ -511,7 +512,7 @@ export default function POS() {
           </div>
 
           {/* Insurance fields */}
-          {(paymentMethod === 'insurance' || paymentMethod === 'mixed') && (
+          {/* {(paymentMethod === 'insurance' || paymentMethod === 'mixed') && (
             <div className="space-y-2 bg-blue-50 rounded-xl p-3">
               <p className="text-xs font-semibold text-blue-700">Insurance Details</p>
               <input
@@ -529,7 +530,7 @@ export default function POS() {
                 onChange={e => setInsuranceAmount(e.target.value)}
               />
             </div>
-          )}
+          )} */}
 
           {/* Amount paid */}
           <div>
