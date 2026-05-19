@@ -131,8 +131,9 @@ export default function POS() {
       i.product === productId
         ? {
             ...i,
-            quantity: qty,
-            total: parseFloat((qty * i.salePrice * (1 - i.discount / 100)).toFixed(2))
+            // Enforce max stock constraint even for direct input typing
+            quantity: Math.min(qty, i.maxStock),
+            total: parseFloat((Math.min(qty, i.maxStock) * i.salePrice * (1 - i.discount / 100)).toFixed(2))
           }
         : i
     ));
@@ -171,7 +172,8 @@ export default function POS() {
   const subtotal        = parseFloat(cart.reduce((s, i) => s + i.total, 0).toFixed(2));
   const discountAmount  = parseFloat(((subtotal * discount) / 100).toFixed(2));
   const afterDiscount   = subtotal - discountAmount;
-  const insAmt          = parseFloat(Number(insuranceAmount || 0).toFixed(2));
+  // Only apply insurance if the payment method involves insurance
+  const insAmt          = (paymentMethod === 'insurance' || paymentMethod === 'mixed') ? parseFloat(Number(insuranceAmount || 0).toFixed(2)) : 0;
   const total           = parseFloat(Math.max(0, afterDiscount - insAmt).toFixed(2));
   const change          = parseFloat((Number(amountPaid || 0) - total).toFixed(2));
   const hasPrescription = cart.some(i => i.requiresPrescription);
@@ -295,6 +297,7 @@ export default function POS() {
                       </div>
                       <div className="text-xs text-gray-400">
                         {p.genericName && `${p.genericName} · `}{p.category}
+                        {p.manufacturer && ` · ${p.manufacturer}`}
                         {p.barcode && ` · ${p.barcode}`}
                       </div>
                     </div>
@@ -345,7 +348,6 @@ export default function POS() {
               </div>
 
               {cart.map((item, idx) => (
-                console.log(item),
                 <div
                   key={item.product}
                   className="bg-white rounded-xl px-4 py-3 shadow-sm border border-gray-100 grid grid-cols-12 gap-2 items-center group relative hover:border-teal-300 transition-colors"

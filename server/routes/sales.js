@@ -48,22 +48,55 @@ const toSale = (sale) => {
 router.post('/', protect, (req, res) => {
   try {
     const {
-      items, subtotal, discountAmount, tax, total,
-      amountPaid, change, paymentMethod, insuranceAmount,
+      items, tax, amountPaid, paymentMethod, insuranceAmount,
       insuranceProvider, patientName, patientPhone
     } = req.body;
 
     if (!items || items.length === 0)
       return res.status(400).json({ message: 'No items in sale' });
 
+    const safeTax = Number(tax) || 0;
+    const safeInsAmt = (paymentMethod === 'insurance' || paymentMethod === 'mixed') ? (Number(insuranceAmount) || 0) : 0;
+
     // Use transaction for atomicity
     const createSale = db.transaction(() => {
+      let calculatedSubtotal = 0;
+      let calculatedDiscountAmount = 0;
+      let requiresRx = false;
+      const validatedItems = [];
+      
       // Validate stock
       for (const item of items) {
         const product = db.prepare('SELECT * FROM products WHERE id = ?').get(item.product);
         if (!product) throw new Error(`Product not found: ${item.name}`);
         if (product.stock < item.quantity) throw new Error(`Insufficient stock for ${product.name}`);
+        if (product.requires_prescription === 1) requiresRx = true;
+        
+        // Calculate real prices securely on the backend
+        const itemTotal = product.sale_price * item.quantity;
+        const itemDiscount = itemTotal * ((Number(item.discount) || 0) / 100);
+        
+        calculatedSubtotal += itemTotal;
+        calculatedDiscountAmount += itemDiscount;
+
+        // Store DB-verified values for insertion to prevent frontend forgery
+        validatedItems.push({
+          ...item,
+          dbCostPrice: product.cost_price,
+          dbSalePrice: product.sale_price,
+          dbFinalTotal: itemTotal - itemDiscount,
+          dbStock: product.stock
+        });
       }
+
+      // Enforce Prescription rules on the backend
+      if (requiresRx && !patientName) {
+        throw new Error('Patient name is required for prescription items.');
+      }
+
+      const calculatedTotal = Math.max(0, (calculatedSubtotal - calculatedDiscountAmount + safeTax) - safeInsAmt);
+      const safeAmountPaid = Number(amountPaid) || calculatedTotal;
+      const calculatedChange = Math.max(0, safeAmountPaid - calculatedTotal);
 
       // Create sale
       const invoiceNo = genInvoice();
@@ -74,28 +107,27 @@ router.post('/', protect, (req, res) => {
            insurance_provider, patient_name, patient_phone, cashier_id)
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
       `).run(
-        invoiceNo, subtotal, discountAmount || 0, tax || 0, total,
-        amountPaid, change || 0, paymentMethod || 'cash',
-        insuranceAmount || 0, insuranceProvider || null,
+        invoiceNo, calculatedSubtotal, calculatedDiscountAmount, safeTax, calculatedTotal,
+        safeAmountPaid, calculatedChange, paymentMethod || 'cash',
+        safeInsAmt, insuranceProvider || null,
         patientName || null, patientPhone || null, req.user.id
       );
 
       const saleId = saleResult.lastInsertRowid;
 
       // Insert items + deduct stock
-      for (const item of items) {
+      for (const item of validatedItems) {
         db.prepare(`
           INSERT INTO sale_items
             (sale_id, product_id, name, barcode, quantity, cost_price, sale_price, discount, total)
           VALUES (?,?,?,?,?,?,?,?,?)
         `).run(
           saleId, item.product, item.name, item.barcode || null,
-          item.quantity, item.costPrice || 0, item.salePrice,
-          item.discount || 0, item.total
+          item.quantity, item.dbCostPrice || 0, item.dbSalePrice,
+          item.discount || 0, item.dbFinalTotal
         );
 
-        const product = db.prepare('SELECT stock FROM products WHERE id = ?').get(item.product);
-        const newStock = product.stock - item.quantity;
+        const newStock = item.dbStock - item.quantity;
 
         db.prepare("UPDATE products SET stock = ?, updated_at = datetime('now') WHERE id = ?")
           .run(newStock, item.product);
@@ -104,7 +136,7 @@ router.post('/', protect, (req, res) => {
           INSERT INTO inventory_transactions
             (product_id, type, quantity, previous_stock, new_stock, created_by)
           VALUES (?, 'sale', ?, ?, ?, ?)
-        `).run(item.product, -item.quantity, product.stock, newStock, req.user.id);
+        `).run(item.product, -item.quantity, item.dbStock, newStock, req.user.id);
       }
 
       return saleId;

@@ -1,6 +1,7 @@
 const { app, BrowserWindow, Menu, shell, ipcMain, dialog, utilityProcess } = require('electron');
 const path    = require('path');
 const net     = require('net');
+const crypto  = require('crypto');
 const isDev   = process.env.NODE_ENV === 'development';
 
 app.commandLine.appendSwitch('disable-features', 'MediaFoundation');
@@ -35,13 +36,16 @@ async function startServer() {
   if (!free) { console.log('Server already running'); return; }
 
   const serverEntry = path.join(__dirname, '../server/index.js');
+  
+  // Generate a random secure token signature string for this session
+  const secureSecret = crypto.randomBytes(64).toString('hex');
 
   serverProcess = utilityProcess.fork(serverEntry, [], {
     stdio: 'pipe',
     env: {
       ...process.env,
       PORT:       '5000',
-      JWT_SECRET: 'pharmpos_secret_2025',
+      JWT_SECRET: secureSecret,
       JWT_EXPIRE: '8h',
       NODE_ENV:   'production',
     },

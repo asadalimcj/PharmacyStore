@@ -93,6 +93,18 @@ router.post('/', protect, authorize('admin', 'pharmacist'), (req, res) => {
       unit, expiryDate, batchNumber, requiresPrescription
     } = req.body;
 
+    const mfg = manufacturer || null;
+    const existingProduct = db.prepare(`
+      SELECT id FROM products 
+      WHERE LOWER(name) = LOWER(?) 
+      AND (LOWER(manufacturer) = LOWER(?) OR (manufacturer IS NULL AND ? IS NULL))
+      AND is_active = 1
+    `).get(name, mfg, mfg);
+
+    if (existingProduct) {
+      return res.status(400).json({ message: 'Product name already exists for this manufacturer' });
+    }
+
     const result = db.prepare(`
       INSERT INTO products
         (name, generic_name, barcode, category, manufacturer, description,
@@ -101,9 +113,12 @@ router.post('/', protect, authorize('admin', 'pharmacist'), (req, res) => {
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     `).run(
       name, genericName || null, barcode || null,
-      category || 'other', manufacturer || null, description || null,
-      costPrice || 0, salePrice || 0, stock || 0,
-      reorderLevel || 10, unit || 'pcs',
+      category || 'other', mfg, description || null,
+      Math.max(0, Number(costPrice) || 0),
+      Math.max(0, Number(salePrice) || 0),
+      Math.max(0, Number(stock) || 0),
+      Math.max(0, Number(reorderLevel) || 10),
+      unit || 'pcs',
       expiryDate || null, batchNumber || null,
       requiresPrescription ? 1 : 0
     );
@@ -126,6 +141,19 @@ router.put('/:id', protect, authorize('admin', 'pharmacist'), (req, res) => {
       unit, expiryDate, batchNumber, requiresPrescription
     } = req.body;
 
+    const mfg = manufacturer || null;
+    const existingProduct = db.prepare(`
+      SELECT id FROM products 
+      WHERE LOWER(name) = LOWER(?) 
+      AND (LOWER(manufacturer) = LOWER(?) OR (manufacturer IS NULL AND ? IS NULL))
+      AND is_active = 1
+      AND id != ?
+    `).get(name, mfg, mfg, req.params.id);
+
+    if (existingProduct) {
+      return res.status(400).json({ message: 'Product name already exists for this manufacturer' });
+    }
+
     db.prepare(`
       UPDATE products SET
         name=?, generic_name=?, barcode=?, category=?, manufacturer=?,
@@ -135,9 +163,12 @@ router.put('/:id', protect, authorize('admin', 'pharmacist'), (req, res) => {
       WHERE id=?
     `).run(
       name, genericName || null, barcode || null,
-      category || 'other', manufacturer || null, description || null,
-      costPrice || 0, salePrice || 0, stock || 0,
-      reorderLevel || 10, unit || 'pcs',
+      category || 'other', mfg, description || null,
+      Math.max(0, Number(costPrice) || 0),
+      Math.max(0, Number(salePrice) || 0),
+      Math.max(0, Number(stock) || 0),
+      Math.max(0, Number(reorderLevel) || 10),
+      unit || 'pcs',
       expiryDate || null, batchNumber || null,
       requiresPrescription ? 1 : 0,
       req.params.id
@@ -153,8 +184,13 @@ router.put('/:id', protect, authorize('admin', 'pharmacist'), (req, res) => {
 // @DELETE /api/products/:id
 router.delete('/:id', protect, authorize('admin'), (req, res) => {
   try {
-    db.prepare("UPDATE products SET is_active = 0, updated_at = datetime('now') WHERE id = ?")
-      .run(req.params.id);
+    db.prepare(`
+      UPDATE products 
+      SET is_active = 0, 
+          barcode = CASE WHEN barcode IS NULL THEN NULL ELSE barcode || '-del-' || id END,
+          updated_at = datetime('now') 
+      WHERE id = ?
+    `).run(req.params.id);
     res.json({ message: 'Product deactivated' });
   } catch (err) {
     res.status(500).json({ message: err.message });
