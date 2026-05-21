@@ -2,6 +2,10 @@ const express = require('express');
 const router  = express.Router();
 const db      = require('../database/db');
 const { protect, authorize } = require('../middleware/auth');
+const multer  = require('multer');
+const xlsx    = require('xlsx');
+
+const upload = multer({ storage: multer.memoryStorage() });
 
 const toProduct = (p) => p ? ({
   _id:                  p.id,
@@ -79,6 +83,78 @@ router.get('/:id', protect, (req, res) => {
     const product = db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id);
     if (!product) return res.status(404).json({ message: 'Product not found' });
     res.json(toProduct(product));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// @POST /api/products/import
+router.post('/import', protect, authorize('admin', 'pharmacist'), upload.single('file'), (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ message: 'No Excel file uploaded' });
+
+    const workbook = xlsx.read(req.file.buffer, { type: 'buffer' });
+    const sheetName = workbook.SheetNames[0];
+    const rows = xlsx.utils.sheet_to_json(workbook.Sheets[sheetName]);
+
+    if (rows.length === 0) return res.status(400).json({ message: 'The Excel sheet is empty' });
+
+    let imported = 0;
+    const errors = [];
+
+    const importProducts = db.transaction(() => {
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        const name = row.Name || row.name;
+        const manufacturer = row.Manufacturer || row.manufacturer || null;
+        const barcode = row.Barcode || row.barcode ? String(row.Barcode || row.barcode) : null;
+
+        if (!name) {
+          errors.push(`Row ${i + 2}: Missing Product Name`);
+          continue;
+        }
+
+        // Check if product exists for this manufacturer
+        const existingProduct = db.prepare(`
+          SELECT id FROM products 
+          WHERE LOWER(name) = LOWER(?) 
+          AND (LOWER(manufacturer) = LOWER(?) OR (manufacturer IS NULL AND ? IS NULL))
+          AND is_active = 1
+        `).get(name, manufacturer, manufacturer);
+
+        if (existingProduct) {
+          errors.push(`Row ${i + 2}: '${name}' already exists for this manufacturer`);
+          continue;
+        }
+
+        if (barcode) {
+          const existingBarcode = db.prepare('SELECT id FROM products WHERE barcode = ?').get(barcode);
+          if (existingBarcode) {
+            errors.push(`Row ${i + 2}: Barcode '${barcode}' is already in use`);
+            continue;
+          }
+        }
+
+        db.prepare(`
+          INSERT INTO products
+            (name, generic_name, barcode, category, manufacturer, description,
+             cost_price, sale_price, stock, reorder_level, unit,
+             expiry_date, batch_number, requires_prescription)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        `).run(
+          name, row.GenericName || row.generic_name || null, barcode,
+          row.Category || row.category || 'other', manufacturer, row.Description || row.description || null,
+          Math.max(0, Number(row.CostPrice || row.cost_price) || 0), Math.max(0, Number(row.SalePrice || row.sale_price) || 0),
+          Math.max(0, Number(row.Stock || row.stock) || 0), Math.max(0, Number(row.ReorderLevel || row.reorder_level) || 10),
+          row.Unit || row.unit || 'pcs', row.ExpiryDate || row.expiry_date || null, row.BatchNumber || row.batch_number || null,
+          (row.RequiresPrescription || row.requires_prescription) ? 1 : 0
+        );
+        imported++;
+      }
+    });
+
+    importProducts();
+    res.json({ message: `Successfully imported ${imported} products`, errors });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
