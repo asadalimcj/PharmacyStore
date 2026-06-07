@@ -102,6 +102,24 @@ router.post('/import', protect, authorize('admin', 'pharmacist'), upload.single(
     let imported = 0;
     const errors = [];
 
+    // Prepare statements outside the loop for massive performance gains
+    const checkProductStmt = db.prepare(`
+      SELECT id FROM products 
+      WHERE LOWER(name) = LOWER(?) 
+      AND (LOWER(manufacturer) = LOWER(?) OR (manufacturer IS NULL AND ? IS NULL))
+      AND is_active = 1
+    `);
+    
+    const checkBarcodeStmt = db.prepare('SELECT id FROM products WHERE barcode = ?');
+    
+    const insertProductStmt = db.prepare(`
+      INSERT INTO products
+        (name, generic_name, barcode, category, manufacturer, description,
+         cost_price, sale_price, stock, reorder_level, unit,
+         expiry_date, batch_number, requires_prescription)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    `);
+
     const importProducts = db.transaction(() => {
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i];
@@ -115,12 +133,7 @@ router.post('/import', protect, authorize('admin', 'pharmacist'), upload.single(
         }
 
         // Check if product exists for this manufacturer
-        const existingProduct = db.prepare(`
-          SELECT id FROM products 
-          WHERE LOWER(name) = LOWER(?) 
-          AND (LOWER(manufacturer) = LOWER(?) OR (manufacturer IS NULL AND ? IS NULL))
-          AND is_active = 1
-        `).get(name, manufacturer, manufacturer);
+        const existingProduct = checkProductStmt.get(name, manufacturer, manufacturer);
 
         if (existingProduct) {
           errors.push(`Row ${i + 2}: '${name}' already exists for this manufacturer`);
@@ -128,20 +141,14 @@ router.post('/import', protect, authorize('admin', 'pharmacist'), upload.single(
         }
 
         if (barcode) {
-          const existingBarcode = db.prepare('SELECT id FROM products WHERE barcode = ?').get(barcode);
+          const existingBarcode = checkBarcodeStmt.get(barcode);
           if (existingBarcode) {
             errors.push(`Row ${i + 2}: Barcode '${barcode}' is already in use`);
             continue;
           }
         }
 
-        db.prepare(`
-          INSERT INTO products
-            (name, generic_name, barcode, category, manufacturer, description,
-             cost_price, sale_price, stock, reorder_level, unit,
-             expiry_date, batch_number, requires_prescription)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-        `).run(
+        insertProductStmt.run(
           name, row.GenericName || row.generic_name || null, barcode,
           row.Category || row.category || 'other', manufacturer, row.Description || row.description || null,
           Math.max(0, Number(row.CostPrice || row.cost_price) || 0), Math.max(0, Number(row.SalePrice || row.sale_price) || 0),

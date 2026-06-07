@@ -10,16 +10,31 @@ router.get('/summary', protect, (req, res) => {
     const d60   = new Date(); d60.setDate(d60.getDate() + 60);
     const d90   = new Date(); d90.setDate(d90.getDate() + 90);
 
-    const r = {
-      totalProducts: db.prepare("SELECT COUNT(*) c FROM products WHERE is_active=1").get().c,
-      lowStock:      db.prepare("SELECT COUNT(*) c FROM products WHERE is_active=1 AND stock <= reorder_level").get().c,
-      outOfStock:    db.prepare("SELECT COUNT(*) c FROM products WHERE is_active=1 AND stock=0").get().c,
-      expiredCount:  db.prepare("SELECT COUNT(*) c FROM products WHERE is_active=1 AND expiry_date IS NOT NULL AND expiry_date < ?").get(today).c,
-      critical30:    db.prepare("SELECT COUNT(*) c FROM products WHERE is_active=1 AND expiry_date IS NOT NULL AND expiry_date >= ? AND expiry_date <= ?").get(today, d30.toISOString().split('T')[0]).c,
-      warning60:     db.prepare("SELECT COUNT(*) c FROM products WHERE is_active=1 AND expiry_date IS NOT NULL AND expiry_date > ? AND expiry_date <= ?").get(d30.toISOString().split('T')[0], d60.toISOString().split('T')[0]).c,
-      warning90:     db.prepare("SELECT COUNT(*) c FROM products WHERE is_active=1 AND expiry_date IS NOT NULL AND expiry_date > ? AND expiry_date <= ?").get(d60.toISOString().split('T')[0], d90.toISOString().split('T')[0]).c,
-    };
-    res.json(r);
+    const d30Str = d30.toISOString().split('T')[0];
+    const d60Str = d60.toISOString().split('T')[0];
+    const d90Str = d90.toISOString().split('T')[0];
+
+    const row = db.prepare(`
+      SELECT 
+        COUNT(*) as totalProducts,
+        SUM(CASE WHEN stock <= reorder_level THEN 1 ELSE 0 END) as lowStock,
+        SUM(CASE WHEN stock = 0 THEN 1 ELSE 0 END) as outOfStock,
+        SUM(CASE WHEN expiry_date IS NOT NULL AND expiry_date < ? THEN 1 ELSE 0 END) as expiredCount,
+        SUM(CASE WHEN expiry_date IS NOT NULL AND expiry_date >= ? AND expiry_date <= ? THEN 1 ELSE 0 END) as critical30,
+        SUM(CASE WHEN expiry_date IS NOT NULL AND expiry_date > ? AND expiry_date <= ? THEN 1 ELSE 0 END) as warning60,
+        SUM(CASE WHEN expiry_date IS NOT NULL AND expiry_date > ? AND expiry_date <= ? THEN 1 ELSE 0 END) as warning90
+      FROM products WHERE is_active=1
+    `).get(today, today, d30Str, d30Str, d60Str, d60Str, d90Str);
+
+    res.json({
+      totalProducts: row.totalProducts || 0,
+      lowStock:      row.lowStock || 0,
+      outOfStock:    row.outOfStock || 0,
+      expiredCount:  row.expiredCount || 0,
+      critical30:    row.critical30 || 0,
+      warning60:     row.warning60 || 0,
+      warning90:     row.warning90 || 0,
+    });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

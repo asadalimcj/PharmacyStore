@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { toast } from 'react-hot-toast';
 import api from '../api/axios';
 import { generateReceiptPDF } from '../utils/generateReceipt';
+import ReturnModal from '../components/ReturnModal';
 
 const PHARMACY = {
   name:    'PharmaPOS Pharmacy',
@@ -31,6 +32,9 @@ export default function POS() {
   const [lastSale, setLastSale]               = useState(null);
   const [showSuccess, setShowSuccess]         = useState(false);
   const [thermalPrinting, setThermalPrinting] = useState(false);
+  const [returnInvoiceNo, setReturnInvoiceNo] = useState('');
+  const [showReturnPrompt, setShowReturnPrompt] = useState(false);
+  const [saleForReturn, setSaleForReturn] = useState(null);
   const barcodeRef   = useRef(null);
   const searchTimeout = useRef(null);
   const dropdownRef  = useRef(null);
@@ -242,6 +246,24 @@ export default function POS() {
     }
   };
 
+  // ── Find Sale for Return ──
+  const fetchSaleForReturn = async (e) => {
+    e.preventDefault();
+    if (!returnInvoiceNo.trim()) return;
+    try {
+      const { data } = await api.get(`/sales/${returnInvoiceNo.trim()}`);
+      if (data.status === 'refunded') {
+        toast.error('This sale is already fully returned.');
+        return;
+      }
+      setSaleForReturn(data);
+      setShowReturnPrompt(false);
+      setReturnInvoiceNo('');
+    } catch (err) {
+      toast.error('Invoice not found');
+    }
+  };
+
   // ── Keyboard shortcut: F2 = focus barcode input ──
   useEffect(() => {
     const handler = (e) => {
@@ -439,9 +461,17 @@ export default function POS() {
         <div className="bg-teal-600 text-white px-5 py-4">
           <div className="flex justify-between items-center">
             <h2 className="font-semibold text-lg">Billing</h2>
-            <span className="text-xs bg-teal-500 px-2 py-0.5 rounded-full">
-              {cart.length} item{cart.length !== 1 ? 's' : ''}
-            </span>
+            <div className="flex gap-3 items-center">
+              <button 
+                onClick={() => setShowReturnPrompt(true)}
+                className="text-xs bg-teal-700 hover:bg-teal-800 text-white px-3 py-1.5 rounded-lg font-medium transition shadow-sm"
+              >
+                Refund Sale
+              </button>
+              <span className="text-xs bg-teal-500 px-2 py-1 rounded-full font-medium">
+                {cart.length} item{cart.length !== 1 ? 's' : ''}
+              </span>
+            </div>
           </div>
         </div>
 
@@ -683,6 +713,39 @@ export default function POS() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* ════════════════════════════════
+          RETURN INVOICE PROMPT
+      ════════════════════════════════ */}
+      {showReturnPrompt && (
+        <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 p-4">
+          <form onSubmit={fetchSaleForReturn} className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl">
+            <h3 className="font-bold text-gray-800 text-lg mb-4">Process a Refund</h3>
+            <input
+              autoFocus
+              className="w-full border-2 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 mb-5"
+              placeholder="Enter Invoice No (e.g. INV2026...)"
+              value={returnInvoiceNo}
+              onChange={e => setReturnInvoiceNo(e.target.value)}
+            />
+            <div className="flex gap-3 justify-end">
+              <button type="button" onClick={() => setShowReturnPrompt(false)} className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg text-sm font-medium transition">Cancel</button>
+              <button type="submit" disabled={!returnInvoiceNo.trim()} className="px-4 py-2 bg-teal-600 text-white rounded-lg text-sm font-medium hover:bg-teal-700 disabled:opacity-50 transition shadow-sm">Find Sale</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {saleForReturn && (
+        <ReturnModal
+          sale={saleForReturn}
+          onClose={() => setSaleForReturn(null)}
+          onSuccess={(updatedSale) => {
+            toast.success('Return processed successfully!');
+            setSaleForReturn(null);
+          }}
+        />
       )}
     </div>
   );

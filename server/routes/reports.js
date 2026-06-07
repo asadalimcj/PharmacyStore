@@ -19,7 +19,7 @@ router.get('/summary', protect, (req, res) => {
         SUM(total)           as totalRevenue,
         SUM(discount_amount) as totalDiscount,
         COUNT(*)             as totalTransactions
-      FROM sales WHERE status='completed'
+      FROM sales WHERE status = 'completed'
       AND date(created_at) >= ? AND date(created_at) <= ?
     `).get(from, to);
 
@@ -27,14 +27,14 @@ router.get('/summary', protect, (req, res) => {
       SELECT SUM(si.cost_price * si.quantity) as totalCost
       FROM sale_items si
       JOIN sales s ON si.sale_id = s.id
-      WHERE s.status='completed'
+      WHERE s.status = 'completed'
       AND date(s.created_at) >= ? AND date(s.created_at) <= ?
     `).get(from, to);
 
     const itemsSold = db.prepare(`
       SELECT SUM(si.quantity) as totalItems
       FROM sale_items si JOIN sales s ON si.sale_id = s.id
-      WHERE s.status='completed'
+      WHERE s.status = 'completed'
       AND date(s.created_at) >= ? AND date(s.created_at) <= ?
     `).get(from, to);
 
@@ -44,7 +44,7 @@ router.get('/summary', protect, (req, res) => {
         SUM(si.total)                       as revenue,
         SUM(si.cost_price * si.quantity)    as cost
       FROM sale_items si JOIN sales s ON si.sale_id = s.id
-      WHERE s.status='completed'
+      WHERE s.status = 'completed'
       AND date(s.created_at) >= ? AND date(s.created_at) <= ?
       GROUP BY si.product_id
       ORDER BY revenue DESC LIMIT 5
@@ -95,7 +95,7 @@ router.get('/sales-trend', protect, (req, res) => {
         COUNT(*)            as transactions,
         SUM(discount_amount) as discount
       FROM sales
-      WHERE status='completed'
+      WHERE status = 'completed'
       AND date(created_at) >= ? AND date(created_at) <= ?
       GROUP BY ${groupExpr}
       ORDER BY created_at ASC
@@ -124,7 +124,7 @@ router.get('/category-sales', protect, (req, res) => {
       FROM sale_items si
       JOIN sales   s ON si.sale_id    = s.id
       JOIN products p ON si.product_id = p.id
-      WHERE s.status='completed'
+      WHERE s.status = 'completed'
       AND date(s.created_at) >= ? AND date(s.created_at) <= ?
       GROUP BY p.category ORDER BY revenue DESC
     `).all(from, to);
@@ -147,7 +147,7 @@ router.get('/payment-methods', protect, (req, res) => {
     const data = db.prepare(`
       SELECT payment_method as method,
         SUM(total) as total, COUNT(*) as count
-      FROM sales WHERE status='completed'
+      FROM sales WHERE status = 'completed'
       AND date(created_at) >= ? AND date(created_at) <= ?
       GROUP BY payment_method ORDER BY total DESC
     `).all(from, to);
@@ -174,7 +174,7 @@ router.get('/top-products', protect, (req, res) => {
         SUM(si.total)                    as revenue,
         SUM(si.cost_price * si.quantity) as cost
       FROM sale_items si JOIN sales s ON si.sale_id = s.id
-      WHERE s.status='completed'
+      WHERE s.status = 'completed'
       AND date(s.created_at) >= ? AND date(s.created_at) <= ?
       GROUP BY si.product_id
       ORDER BY revenue DESC LIMIT ?
