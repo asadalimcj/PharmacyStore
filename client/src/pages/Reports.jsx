@@ -8,9 +8,9 @@ import api from '../api/axios';
 import { generateReportPDF } from '../utils/generateReportPDF';
 
 const PHARMACY = {
-  name: 'PharmaPOS Pharmacy',
-  address: '123 Main Street, Lahore, Pakistan',
-  phone: '+92-300-0000000',
+  name: 'ZAIN MEDICAL STORE',
+  address: 'ADA BATI BANGLA | Kabirwala KWL',
+  phone: 'hajishahidsahu@gmail.com',
 };
 
 const PIE_COLORS = ['#0d9488','#7c3aed','#f59e0b','#ef4444','#3b82f6','#ec4899','#10b981','#f97316'];

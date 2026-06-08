@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import api from '../api/axios';
 import useAuthStore from '../store/authStore';
+import logo from '../assets/Logo.jpeg';
 
 export default function Login() {
   const [form, setForm]           = useState({ email: '', password: '' });
@@ -67,9 +68,10 @@ export default function Login() {
                                'Server not responding'}
         </div>
 
-        <h1 className="text-2xl font-semibold text-center mb-6 text-gray-800">
-          💊 PharmaPOS
-        </h1>
+        <h1 className="text-2xl font-semibold text-center mb-6 text-gray-800 flex items-center justify-center gap-3">
+  <img src={logo} alt="Logo" className="w-8 h-8 rounded-full object-cover" />
+  <span>ZAIN MEDICAL STORE</span>
+</h1>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <input

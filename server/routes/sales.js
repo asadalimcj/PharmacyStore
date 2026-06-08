@@ -48,15 +48,13 @@ const toSale = (sale) => {
 router.post('/', protect, (req, res) => {
   try {
     const {
-      items, tax, amountPaid, paymentMethod, insuranceAmount,
-      insuranceProvider, patientName, patientPhone
+      items, tax, amountPaid, paymentMethod, patientName, patientPhone
     } = req.body;
 
     if (!items || items.length === 0)
       return res.status(400).json({ message: 'No items in sale' });
 
     const safeTax = Number(tax) || 0;
-    const safeInsAmt = (paymentMethod === 'insurance' || paymentMethod === 'mixed') ? (Number(insuranceAmount) || 0) : 0;
 
     // Use transaction for atomicity
     const createSale = db.transaction(() => {
@@ -93,9 +91,12 @@ router.post('/', protect, (req, res) => {
       if (requiresRx && !patientName) {
         throw new Error('Patient name is required for prescription items.');
       }
+      if (paymentMethod === 'udhar' && !patientName) {
+        throw new Error('Patient name is required for Udhar sales.');
+      }
 
-      const calculatedTotal = Math.max(0, (calculatedSubtotal - calculatedDiscountAmount + safeTax) - safeInsAmt);
-      const safeAmountPaid = Number(amountPaid) || calculatedTotal;
+      const calculatedTotal = Math.max(0, calculatedSubtotal - calculatedDiscountAmount + safeTax);
+      const safeAmountPaid = paymentMethod === 'udhar' ? (Number(amountPaid) || 0) : (Number(amountPaid) || calculatedTotal);
       const calculatedChange = Math.max(0, safeAmountPaid - calculatedTotal);
 
       // Create sale
@@ -109,7 +110,7 @@ router.post('/', protect, (req, res) => {
       `).run(
         invoiceNo, calculatedSubtotal, calculatedDiscountAmount, safeTax, calculatedTotal,
         safeAmountPaid, calculatedChange, paymentMethod || 'cash',
-        safeInsAmt, insuranceProvider || null,
+        0, null,
         patientName || null, patientPhone || null, req.user.id
       );
 
@@ -158,14 +159,17 @@ router.post('/', protect, (req, res) => {
 // @GET /api/sales
 router.get('/', protect, (req, res) => {
   try {
-    const { from, to } = req.query;
+    const { from, to, paymentMethod } = req.query;
     let query  = `SELECT s.*, u.name as cashier_name FROM sales s
                   LEFT JOIN users u ON s.cashier_id = u.id WHERE 1=1`;
     const params = [];
 
     if (from) { query += ' AND date(s.created_at) >= ?'; params.push(from); }
     if (to)   { query += ' AND date(s.created_at) <= ?'; params.push(to);   }
-    query += ' ORDER BY s.created_at DESC LIMIT 100';
+    if (paymentMethod) { query += ' AND s.payment_method = ?'; params.push(paymentMethod); }
+    
+    if (paymentMethod === 'udhar') query += ' ORDER BY s.created_at DESC';
+    else query += ' ORDER BY s.created_at DESC LIMIT 500';
 
     const sales = db.prepare(query).all(...params);
     res.json(sales.map(toSale));
@@ -261,7 +265,7 @@ router.post('/:id/return', protect, (req, res) => {
       const finalSubtotal = Math.max(0, sale.subtotal - refundSubtotal);
       const finalDiscount = Math.max(0, sale.discount_amount - refundDiscount);
       const finalTax      = Math.max(0, sale.tax - taxRefund);
-      const finalTotal    = Math.max(0, finalSubtotal - finalDiscount + finalTax - sale.insurance_amount);
+      const finalTotal    = Math.max(0, finalSubtotal - finalDiscount + finalTax);
 
       // Update Sale Document
       db.prepare(`
@@ -278,6 +282,30 @@ router.post('/:id/return', protect, (req, res) => {
       SELECT s.*, u.name as cashier_name FROM sales s
       LEFT JOIN users u ON s.cashier_id = u.id WHERE s.id = ?
     `).get(saleId);
+
+    res.json(toSale(updatedSale));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// @PUT /api/sales/:id/clear-udhar
+router.put('/:id/clear-udhar', protect, (req, res) => {
+  try {
+    const sale = db.prepare('SELECT * FROM sales WHERE id = ?').get(req.params.id);
+    if (!sale) return res.status(404).json({ message: 'Sale not found' });
+    if (sale.payment_method !== 'udhar') return res.status(400).json({ message: 'Not an Udhar sale' });
+
+    db.prepare(`
+      UPDATE sales
+      SET amount_paid = total, change_amount = 0, payment_method = 'cash', created_at = datetime('now')
+      WHERE id = ?
+    `).run(sale.id);
+
+    const updatedSale = db.prepare(`
+      SELECT s.*, u.name as cashier_name FROM sales s
+      LEFT JOIN users u ON s.cashier_id = u.id WHERE s.id = ?
+    `).get(sale.id);
 
     res.json(toSale(updatedSale));
   } catch (err) {

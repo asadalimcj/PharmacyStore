@@ -4,10 +4,10 @@ import autoTable from 'jspdf-autotable';
 export const generateReceiptPDF = (sale, pharmacyInfo = {}) => {
   const doc = new jsPDF({ unit: 'mm', format: 'a5' });
   const {
-    name = 'PharmaPOS Pharmacy',
-    address = '123 Main Street, Lahore',
-    phone = '+92-300-0000000',
-    email = 'pharmacy@email.com'
+    name = 'ZAIN MEDICAL STORE',
+    address = 'ADA BATI BANGLA | Kabirwala KWL',
+    phone = ' +923017806222',
+    email = 'hajishahidsahu@gmail.com'
   } = pharmacyInfo;
 
   const pageW = doc.internal.pageSize.getWidth();

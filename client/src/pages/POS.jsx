@@ -5,10 +5,10 @@ import { generateReceiptPDF } from '../utils/generateReceipt';
 import ReturnModal from '../components/ReturnModal';
 
 const PHARMACY = {
-  name:    'PharmaPOS Pharmacy',
-  address: '123 Main Street, Lahore, Pakistan',
-  phone:   '+92-300-0000000',
-  email:   'pharmacy@email.com'
+  name:    'ZAIN MEDICAL STORE',
+  address: 'ADA BATI BANGLA | Kabirwala KWL',
+  phone:   ' +923017806222',
+  email:   'hajishahidsahu@gmail.com'
 };
 
 const getPrinterConfig = () => {
@@ -24,8 +24,6 @@ export default function POS() {
   const [discount, setDiscount]               = useState(0);
   const [paymentMethod, setPaymentMethod]     = useState('cash');
   const [amountPaid, setAmountPaid]           = useState('');
-  const [insuranceAmount, setInsuranceAmount] = useState(0);
-  const [insuranceProvider, setInsuranceProvider] = useState('');
   const [patientName, setPatientName]         = useState('');
   const [patientPhone, setPatientPhone]       = useState('');
   const [loading, setLoading]                 = useState(false);
@@ -164,8 +162,6 @@ export default function POS() {
     setCart([]);
     setDiscount(0);
     setAmountPaid('');
-    setInsuranceAmount(0);
-    setInsuranceProvider('');
     setPatientName('');
     setPatientPhone('');
     setPaymentMethod('cash');
@@ -176,9 +172,7 @@ export default function POS() {
   const subtotal        = parseFloat(cart.reduce((s, i) => s + i.total, 0).toFixed(2));
   const discountAmount  = parseFloat(((subtotal * discount) / 100).toFixed(2));
   const afterDiscount   = subtotal - discountAmount;
-  // Only apply insurance if the payment method involves insurance
-  const insAmt          = (paymentMethod === 'insurance' || paymentMethod === 'mixed') ? parseFloat(Number(insuranceAmount || 0).toFixed(2)) : 0;
-  const total           = parseFloat(Math.max(0, afterDiscount - insAmt).toFixed(2));
+  const total           = parseFloat(Math.max(0, afterDiscount).toFixed(2));
   const change          = parseFloat((Number(amountPaid || 0) - total).toFixed(2));
   const hasPrescription = cart.some(i => i.requiresPrescription);
 
@@ -190,8 +184,8 @@ export default function POS() {
       return toast.error('Patient name is required for prescription items');
     if (paymentMethod === 'cash' && Number(amountPaid) < total)
       return toast.error('Amount paid is less than total');
-    if ((paymentMethod === 'insurance' || paymentMethod === 'mixed') && !insuranceProvider)
-      return toast.error('Insurance provider name is required');
+    if (paymentMethod === 'udhar' && !patientName.trim())
+      return toast.error('Patient name is required for Udhar sales');
 
     setLoading(true);
     try {
@@ -201,11 +195,9 @@ export default function POS() {
         discountAmount,
         tax:             0,
         total,
-        amountPaid:      Number(amountPaid) || total,
+        amountPaid:      paymentMethod === 'udhar' ? (Number(amountPaid) || 0) : (Number(amountPaid) || total),
         change:          Math.max(0, change),
         paymentMethod,
-        insuranceAmount: insAmt,
-        insuranceProvider,
         patientName,
         patientPhone,
       });
@@ -215,8 +207,6 @@ export default function POS() {
       setCart([]);
       setDiscount(0);
       setAmountPaid('');
-      setInsuranceAmount(0);
-      setInsuranceProvider('');
       setPatientName('');
       setPatientPhone('');
       setPaymentMethod('cash');
@@ -526,7 +516,7 @@ export default function POS() {
               Payment Method
             </label>
             <div className="grid grid-cols-2 gap-2">
-              {['cash'].map(m => (
+              {['cash', 'udhar'].map(m => (
                 <button
                   key={m}
                   onClick={() => setPaymentMethod(m)}
@@ -537,32 +527,13 @@ export default function POS() {
                   }`}
                 >
                   {m === 'cash' && '💵 '}
+                  {m === 'udhar' && '📓 '}
                   {m}
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Insurance fields */}
-          {/* {(paymentMethod === 'insurance' || paymentMethod === 'mixed') && (
-            <div className="space-y-2 bg-blue-50 rounded-xl p-3">
-              <p className="text-xs font-semibold text-blue-700">Insurance Details</p>
-              <input
-                className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
-                placeholder="Provider name *"
-                value={insuranceProvider}
-                onChange={e => setInsuranceProvider(e.target.value)}
-              />
-              <input
-                type="number"
-                min="0"
-                className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
-                placeholder="Coverage amount (Rs.)"
-                value={insuranceAmount || ''}
-                onChange={e => setInsuranceAmount(e.target.value)}
-              />
-            </div>
-          )} */}
 
           {/* Amount paid */}
           <div>
@@ -589,12 +560,6 @@ export default function POS() {
               <div className="flex justify-between text-sm text-orange-500">
                 <span>Discount ({discount}%)</span>
                 <span>-Rs.{discountAmount.toFixed(2)}</span>
-              </div>
-            )}
-            {insAmt > 0 && (
-              <div className="flex justify-between text-sm text-blue-600">
-                <span>Insurance ({insuranceProvider || 'N/A'})</span>
-                <span>-Rs.{insAmt.toFixed(2)}</span>
               </div>
             )}
             <div className="flex justify-between font-bold text-gray-900 text-lg border-t border-gray-200 pt-2 mt-1">

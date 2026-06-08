@@ -4,9 +4,9 @@ import autoTable from 'jspdf-autotable';
 export const generateReportPDF = (summary, trend, topProducts, categoryData, dateLabel, pharmacyInfo = {}) => {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const {
-    name    = 'PharmaPOS Pharmacy',
-    address = '123 Main Street, Lahore, Pakistan',
-    phone   = '+92-300-0000000',
+    name    = 'ZAIN MEDICAL STORE',
+    address = 'ADA BATI BANGLA | Kabirwala KWL',
+    phone   = ' +923017806222',
   } = pharmacyInfo;
 
   const pageW = doc.internal.pageSize.getWidth();
@@ -134,7 +134,7 @@ export const generateReportPDF = (summary, trend, topProducts, categoryData, dat
   doc.setTextColor(255);
   doc.setFontSize(7);
   doc.text(
-    'This is a computer-generated report — PharmaPOS',
+    'This is a computer-generated report — ZAIN MEDICAL STORE',
     pageW / 2, pageH - 4, { align: 'center' }
   );
 

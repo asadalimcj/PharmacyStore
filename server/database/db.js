@@ -70,7 +70,7 @@ db.exec(`
     change_amount     REAL    NOT NULL DEFAULT 0,
     payment_method    TEXT    NOT NULL DEFAULT 'cash'
                               CHECK(payment_method IN
-                              ('cash','card','insurance','mixed')),
+                              ('cash','udhar')),
     insurance_amount  REAL    NOT NULL DEFAULT 0,
     insurance_provider TEXT,
     patient_name      TEXT,

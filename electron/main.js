@@ -62,7 +62,7 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width:  1280, height: 800,
     minWidth: 1024, minHeight: 600,
-    title:  'PharmaPOS',
+    title:  'ZAIN MEDICAL STORE',
     backgroundColor: '#f9fafb',
     webPreferences: {
       preload:          path.join(__dirname, 'preload.js'),
