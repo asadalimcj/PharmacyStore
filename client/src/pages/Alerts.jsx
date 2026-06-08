@@ -49,20 +49,42 @@ export default function Alerts() {
 
     api.get(endpoint)
       .then(r => {
-        if (tab === 'expired') {
-          // filter only already expired
-          setProducts(r.data.filter(p => new Date(p.expiryDate) < new Date()));
-        } else {
-          setProducts(r.data);
+        let rawData = r.data || [];
+        
+        // Normalize properties to support both camelCase and database snake_case securely
+        let data = rawData.map(p => ({
+          ...p,
+          stock: Number(p.stock) || 0,
+          reorderLevel: Number(p.reorderLevel !== undefined ? p.reorderLevel : p.reorder_level) || 0,
+          expiryDate: p.expiryDate || p.expiry_date || null,
+          genericName: p.genericName || p.generic_name || '',
+          salePrice: Number(p.salePrice !== undefined ? p.salePrice : p.sale_price) || 0,
+          batchNumber: p.batchNumber || p.batch_number || '',
+          requiresPrescription: p.requiresPrescription || p.requires_prescription || false,
+        }));
+
+        if (tab === 'low') {
+          data = data.filter(p => p.stock > 0 && p.stock <= p.reorderLevel);
+        } else if (tab === 'out') {
+          data = data.filter(p => p.stock <= 0);
+        } else if (tab === 'expired') {
+          data = data.filter(p => p.expiryDate && daysUntilExpiry(p.expiryDate) < 0);
+        } else if (tab === 'expiring') {
+          data = data.filter(p => p.expiryDate && daysUntilExpiry(p.expiryDate) >= 0 && daysUntilExpiry(p.expiryDate) <= expiryDays);
         }
+        setProducts(data);
       })
       .catch(() => toast.error('Failed to load products'))
       .finally(() => setLoading(false));
   }, [tab, expiryDays]);
 
   const daysUntilExpiry = (date) => {
-    const diff = Math.ceil((new Date(date) - new Date()) / (1000 * 60 * 60 * 24));
-    return diff;
+    if (!date) return null;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const exp = new Date(date);
+    exp.setHours(0, 0, 0, 0);
+    return Math.round((exp - today) / (1000 * 60 * 60 * 24));
   };
 
   const expiryColor = (days) => {
@@ -73,7 +95,7 @@ export default function Alerts() {
   };
 
   const stockColor = (stock, reorder) => {
-    if (stock === 0)        return 'text-red-700 bg-red-50 border border-red-200';
+    if (stock <= 0)         return 'text-red-700 bg-red-50 border border-red-200';
     if (stock <= reorder)   return 'text-orange-700 bg-orange-50 border border-orange-200';
     return 'text-gray-700 bg-gray-50 border border-gray-200';
   };

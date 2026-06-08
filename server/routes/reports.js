@@ -61,7 +61,7 @@ router.get('/summary', protect, (req, res) => {
       totalTransactions: sales.totalTransactions || 0,
       totalItems:        itemsSold.totalItems    || 0,
       totalProducts:     db.prepare("SELECT COUNT(*) c FROM products WHERE is_active=1").get().c,
-      lowStock:          db.prepare("SELECT COUNT(*) c FROM products WHERE is_active=1 AND stock <= reorder_level").get().c,
+      lowStock:          db.prepare("SELECT COUNT(*) c FROM products WHERE is_active=1 AND stock <= reorder_level AND stock > 0").get().c,
       pendingClaims:     0,
       topProducts: topProducts.map(p => ({
         name:    p.name,

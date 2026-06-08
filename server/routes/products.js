@@ -25,10 +25,14 @@ const toProduct = (p) => p ? ({
   requiresPrescription: p.requires_prescription === 1,
   isActive:             p.is_active === 1,
   createdAt:            p.created_at,
-  isLowStock:           p.stock <= p.reorder_level,
+  isLowStock:           p.stock <= p.reorder_level && p.stock > 0,
   expiryStatus: (() => {
     if (!p.expiry_date) return 'none';
-    const days = Math.ceil((new Date(p.expiry_date) - new Date()) / 86400000);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const exp = new Date(p.expiry_date);
+    exp.setHours(0, 0, 0, 0);
+    const days = Math.round((exp - today) / 86400000);
     if (days < 0)   return 'expired';
     if (days <= 30) return 'critical';
     if (days <= 90) return 'warning';
