@@ -61,7 +61,7 @@ export default function POS() {
       setSearching(true);
       try {
         const { data } = await api.get('/products', { params: { search } });
-        setResults(data.filter(p => p.stock > 0));
+        setResults(data.filter(p =>  p.expiryStatus !== 'expired'));
       } catch {
         toast.error('Search failed');
       } finally {
@@ -81,6 +81,11 @@ export default function POS() {
         setSearch('');
         return;
       }
+        if (data.expiryStatus === 'expired') {
+          toast.error(`${data.name} is expired and cannot be sold`);
+          setSearch('');
+          return;
+        }
       addToCart(data);
     } catch {
       // not a barcode match — let search results show

@@ -55,7 +55,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "PharmaPOS"
+      "shortcutName": "PharmaPOS",
+      "deleteAppDataOnUninstall": true
     }
   },
   "devDependencies": {

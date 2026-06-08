@@ -5,10 +5,14 @@ import { toast } from 'react-hot-toast';
 export default function Invoices() {
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
 
-  const fetchInvoices = async () => {
+  const fetchInvoices = async (searchQuery = '') => {
+    setLoading(true);
     try {
-      const { data } = await api.get('/sales');
+      const { data } = await api.get('/sales', { 
+        params: { search: searchQuery } 
+      });
       setInvoices(data);
     } catch (err) {
       toast.error('Failed to load invoices');
@@ -17,12 +21,29 @@ export default function Invoices() {
     }
   };
 
-  useEffect(() => { fetchInvoices(); }, []);
+  useEffect(() => { 
+    const timeoutId = setTimeout(() => {
+      fetchInvoices(searchTerm);
+    }, 300);
+    return () => clearTimeout(timeoutId);
+  }, [searchTerm]);
 
   return (
     <div className="p-6 h-[calc(100vh-56px)] overflow-y-auto bg-gray-50">
       <div className="max-w-6xl mx-auto">
-        <h1 className="text-2xl font-bold text-gray-800 mb-6">Daily Invoices</h1>
+        <div className="flex justify-between items-center mb-6">
+          <h1 className="text-2xl font-bold text-gray-800">Daily Invoices</h1>
+          <div className="relative">
+            <span className="absolute left-3 top-2.5 text-gray-400">🔍</span>
+            <input
+              type="text"
+              placeholder="Search patient or invoice..."
+              className="pl-10 pr-4 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 w-72 shadow-sm"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
+        </div>
         
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
           {loading ? (

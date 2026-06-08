@@ -159,7 +159,7 @@ router.post('/', protect, (req, res) => {
 // @GET /api/sales
 router.get('/', protect, (req, res) => {
   try {
-    const { from, to, paymentMethod } = req.query;
+    const { from, to, paymentMethod, search } = req.query;
     let query  = `SELECT s.*, u.name as cashier_name FROM sales s
                   LEFT JOIN users u ON s.cashier_id = u.id WHERE 1=1`;
     const params = [];
@@ -167,6 +167,10 @@ router.get('/', protect, (req, res) => {
     if (from) { query += ' AND date(s.created_at) >= ?'; params.push(from); }
     if (to)   { query += ' AND date(s.created_at) <= ?'; params.push(to);   }
     if (paymentMethod) { query += ' AND s.payment_method = ?'; params.push(paymentMethod); }
+    if (search) {
+      query += ' AND (s.patient_name LIKE ? OR s.invoice_no LIKE ?)';
+      params.push(`%${search}%`, `%${search}%`);
+    }
     
     if (paymentMethod === 'udhar') query += ' ORDER BY s.created_at DESC';
     else query += ' ORDER BY s.created_at DESC LIMIT 500';

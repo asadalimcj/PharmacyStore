@@ -5,10 +5,14 @@ import { toast } from 'react-hot-toast';
 export default function Udhar() {
   const [udharList, setUdharList] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
 
-  const fetchUdhar = async () => {
+  const fetchUdhar = async (searchQuery = '') => {
+    setLoading(true);
     try {
-      const { data } = await api.get('/sales?paymentMethod=udhar');
+      const { data } = await api.get('/sales', { 
+        params: { paymentMethod: 'udhar', search: searchQuery } 
+      });
       setUdharList(data);
     } catch (err) {
       toast.error('Failed to load Udhar records');
@@ -17,14 +21,19 @@ export default function Udhar() {
     }
   };
 
-  useEffect(() => { fetchUdhar(); }, []);
+  useEffect(() => { 
+    const timeoutId = setTimeout(() => {
+      fetchUdhar(searchTerm);
+    }, 300);
+    return () => clearTimeout(timeoutId);
+  }, [searchTerm]);
 
   const clearUdhar = async (id) => {
     if (!window.confirm('Are you sure you want to clear the dues for this person?')) return;
     try {
       await api.put(`/sales/${id}/clear-udhar`);
       toast.success('Udhar cleared successfully!');
-      fetchUdhar(); // Refresh the list
+      fetchUdhar(searchTerm); // Refresh the list
     } catch (err) {
       toast.error('Failed to clear Udhar');
     }
@@ -33,7 +42,19 @@ export default function Udhar() {
   return (
     <div className="p-6 h-[calc(100vh-56px)] overflow-y-auto bg-gray-50">
       <div className="max-w-5xl mx-auto">
-        <h1 className="text-2xl font-bold text-gray-800 mb-6">Pending Udhar (Credit)</h1>
+        <div className="flex justify-between items-center mb-6">
+          <h1 className="text-2xl font-bold text-gray-800">Pending Udhar (Credit)</h1>
+          <div className="relative">
+            <span className="absolute left-3 top-2.5 text-gray-400">🔍</span>
+            <input
+              type="text"
+              placeholder="Search patient or invoice..."
+              className="pl-10 pr-4 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 w-64 shadow-sm"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
+        </div>
         
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
           <table className="w-full text-left text-sm">
