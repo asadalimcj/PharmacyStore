@@ -73,9 +73,11 @@ export default function POS() {
 
   // ── Barcode scan on Enter ──
   const handleBarcodeKeyDown = async (e) => {
-    if (e.key !== 'Enter' || !search.trim()) return;
+    if (e.key !== 'Enter') return;
+    const currentSearch = e.target.value.trim();
+    if (!currentSearch) return;
     try {
-      const { data } = await api.get(`/products/barcode/${search.trim()}`);
+      const { data } = await api.get(`/products/barcode/${currentSearch}`);
       if (data.stock <= 0) {
         toast.error(`${data.name} is out of stock`);
         setSearch('');
@@ -183,6 +185,7 @@ export default function POS() {
 
   // ── Checkout ──
   const handleCheckout = async () => {
+    if (loading) return; // Prevent overlapping checkout calls
     if (cart.length === 0)
       return toast.error('Cart is empty');
     if (hasPrescription && !patientName)
@@ -263,12 +266,12 @@ export default function POS() {
   useEffect(() => {
     const handler = (e) => {
       if (e.key === 'F2') { e.preventDefault(); barcodeRef.current?.focus(); }
-      if (e.key === 'F4') { e.preventDefault(); handleCheckout(); }
+      if (e.key === 'F4') { e.preventDefault(); if (!e.repeat) handleCheckout(); }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cart, patientName, amountPaid, paymentMethod]);
+  }, [cart, patientName, amountPaid, paymentMethod, discount, loading]);
 
   return (
     <div className="flex h-[calc(100vh-56px)] overflow-hidden bg-gray-50">

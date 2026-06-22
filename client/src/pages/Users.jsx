@@ -3,7 +3,7 @@ import { toast } from 'react-hot-toast';
 import api from '../api/axios';
 import useAuthStore from '../store/authStore';
 
-const ROLES = ['admin', 'pharmacist', 'cashier'];
+const ROLES = ['admin', 'cashier'];
 
 const empty = { name: '', email: '', password: '', role: 'cashier' };
 
@@ -65,11 +65,11 @@ export default function Users() {
     }
   };
 
-  const ROLE_COLORS = {
-    admin:       'bg-purple-100 text-purple-700',
-    pharmacist:  'bg-blue-100 text-blue-700',
-    cashier:     'bg-teal-100 text-teal-700',
-  };
+  // const ROLE_COLORS = {
+  //   admin:       'bg-purple-100 text-purple-700',
+  //   pharmacist:  'bg-blue-100 text-blue-700',
+  //   cashier:     'bg-teal-100 text-teal-700',
+  // };
 
   const ROLE_STYLES = {
     admin:       { bg: 'bg-purple-50', border: 'border-purple-200', text: 'text-purple-700', iconBg: 'bg-purple-100', icon: ICONS.admin },

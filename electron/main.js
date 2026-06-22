@@ -6,6 +6,9 @@ const isDev   = process.env.NODE_ENV === 'development';
 
 app.commandLine.appendSwitch('disable-features', 'MediaFoundation');
 
+// Force software rendering to prevent the UI from freezing on older POS hardware
+app.disableHardwareAcceleration();
+
 let mainWindow;
 let serverProcess;
 let serverErrorLog = '';

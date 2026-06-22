@@ -103,9 +103,9 @@ export default function Login() {
           </div>
         )}
 
-        <p className="text-center text-xs text-gray-300 mt-4">
+        {/* <p className="text-center text-xs text-gray-300 mt-4">
           admin@pharmacy.com / admin123
-        </p>
+        </p> */}
       </div>
     </div>
   );
